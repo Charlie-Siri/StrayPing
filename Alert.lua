@@ -29,7 +29,14 @@ local function Plates()
     return out
 end
 
--- Returns { unit, name, guid, engaged, targetedBy, idle, score } for the most likely stray mob, plus the list.
+-- Health in percent, or nil when this client hides it (secret values) or gives no maximum.
+local function HealthPct(unit)
+    local h, max = ns.Num(ns.Read(UnitHealth, unit)), ns.Num(ns.Read(UnitHealthMax, unit))
+    if h and max and max > 0 then return h / max * 100 end
+end
+A.HealthPct = HealthPct
+
+-- Returns { unit, name, guid, engaged, targetedBy, idle, hp, score } for the most likely stray mob, plus the list.
 function A.FindSuspect()
     local W = ns.Watch
     local now = GetTime()
@@ -50,12 +57,34 @@ function A.FindSuspect()
                 -- in combat with the group, nobody targeting it, nobody hitting it: the stray
                 local score = (#engaged > 0 and 100 or 0) + (inCombat and 20 or 0) - #targetedBy * 60 + math.min(idle, 30) * 2
                 candidates[#candidates + 1] = { unit = unit, name = ns.Read(UnitName, unit), guid = guid, engaged = engaged,
-                    targetedBy = targetedBy, idle = idle, score = score }
+                    targetedBy = targetedBy, idle = idle, hp = HealthPct(unit), score = score }
             end
         end
     end
     table.sort(candidates, function(a, b) return a.score > b.score end)
     return candidates[1], candidates
+end
+
+-- The best-ranked candidate at or under the low-health setting, or nil and why not.
+function A.FindLowSuspect()
+    local limit = ns.db.settings.lowHP
+    local best, list = A.FindSuspect()
+    if not best then return nil, "no enemy nameplate in combat" end
+    local hidden = 0
+    for _, c in ipairs(list) do
+        if c.hp and c.hp <= limit then return c end
+        if not c.hp then hidden = hidden + 1 end
+    end
+    if hidden == #list then return nil, "their health is hidden from addons on this client" end
+    local parts = {}
+    for i = 1, math.min(#list, 3) do
+        parts[i] = ("%s %s"):format(tostring(list[i].name), list[i].hp and ("%.0f%%"):format(list[i].hp) or "hidden")
+    end
+    return nil, ("none at or under %d%% health (%s)"):format(limit, table.concat(parts, ", "))
+end
+
+local function HpText(suspect)
+    return suspect and suspect.hp and (" (%.0f%% health)"):format(suspect.hp) or ""
 end
 
 ---------------------------------------------------------------------------
@@ -245,27 +274,27 @@ end
 ---------------------------------------------------------------------------
 -- The alert
 ---------------------------------------------------------------------------
-local function Raise(idle, test, partyTest)
+local function Raise(idle, test, partyTest, suspect)
     local s = ns.db.settings
-    local suspect = A.FindSuspect()
+    if test then suspect = A.FindSuspect() end
     A.suspect = suspect
     data:SetAttribute("token", suspect and suspect.unit or nil)
     local name = suspect and suspect.name or nil
     local seconds = math.floor(idle + 0.5)
-    local who = name and ("%s isn't being fought"):format(name) or "the mob is out of nameplate range"
-    log.info("Alert%s: %d s without damage; suspect %s (%s, engaged with %s, targeted by %s, untouched %.0f s)",
-        test and " (test)" or "", seconds, tostring(name), tostring(suspect and suspect.unit),
+    local who = name and ("%s%s isn't being fought"):format(name, HpText(suspect)) or "the mob is out of nameplate range"
+    log.info("Alert%s: %d s without damage; suspect %s%s (%s, engaged with %s, targeted by %s, untouched %.0f s)",
+        test and " (test)" or "", seconds, tostring(name), HpText(suspect), tostring(suspect and suspect.unit),
         suspect and table.concat(suspect.engaged, ",") or "-", suspect and table.concat(suspect.targetedBy, ",") or "-",
         suspect and suspect.idle or 0)
     if s.sound and PlaySound then pcall(PlaySound, SOUNDKIT and SOUNDKIT.RAID_WARNING or 8959, "Master") end
-    BigText(name and ("Stray mob: %s"):format(name) or "Stuck in combat")
+    BigText(name and ("Stray mob: %s%s"):format(name, suspect.hp and (" (%.0f%%)"):format(suspect.hp) or "") or "Stuck in combat")
     local blind = ns.Watch.Blind and ns.Watch.Blind()
     ns.Print("|cffff7040Stuck in combat|r for %d s with no damage: %s.%s%s", seconds, who,
         name and " Click the Ping button to show the group where it is." or "",
         blind and " (This client hides damage from addons, so this may be a false alarm: /stray probe.)" or "")
     if (s.party and not test) or partyTest then
         PartyMessage(("[Stray Ping] Stuck in combat for %ds: %s"):format(seconds,
-            name and (name .. " has nobody on it") or "a mob nobody can see"), partyTest)
+            name and (name .. " has nobody on it" .. HpText(suspect)) or "a mob nobody can see"), partyTest)
     end
     if s.mark and suspect and CanMark() and not ns.Read(GetRaidTargetIndex, suspect.unit) then
         local ok = pcall(SetRaidTarget, suspect.unit, 8)
@@ -275,13 +304,33 @@ local function Raise(idle, test, partyTest)
     if suspect and not test then TryAutoPing(suspect.unit) end
 end
 
-ns.Listen("STALL", function(idle) Raise(idle, false) end)
+-- Called by Watch once a second while the group is stalled. Alerts (and returns true) only for a stray mob at or under
+-- the low-health setting: a healthy mob standing back isn't worth the noise.
+local lastReason
+function A.Stall(idle)
+    if ns.db.settings.lowHP >= 100 then   -- any health: alert as before, even for a mob without a nameplate
+        Raise(idle, false, false, (A.FindSuspect()))
+        return true
+    end
+    local suspect, why = A.FindLowSuspect()
+    if not suspect then
+        if why ~= lastReason then
+            lastReason = why
+            log.info("Stalled %.0f s, no alert: %s", idle, why)
+        end
+        return false
+    end
+    lastReason = nil
+    Raise(idle, false, false, suspect)
+    return true
+end
 ns.Listen("RESUMED", function()
     -- damage again: keep the button pointed at the mob but stop glowing
     SetHot(false)
 end)
 ns.Listen("COMBAT_END", function()
     A.suspect = nil
+    lastReason = nil
     data:SetAttribute("token", nil)
     SetHot(false)
 end)
@@ -296,8 +345,8 @@ end)
 
 ns.Listen("STATUS", function()
     local W, s = ns.Watch, ns.db.settings
-    ns.Print("alert after %d s of your combat with no group damage; party chat %s; automatic ping %s (%s); skull %s.",
-        s.idle, s.party and "on" or "off", s.autoPing and "on" or "off", tostring(ns.db.autoPingResult or "not tried yet"),
+    ns.Print("alert after %d s of your combat with no group damage, for a stray mob at or under %d%% health; party chat %s; automatic ping %s (%s); skull %s.",
+        s.idle, s.lowHP, s.party and "on" or "off", s.autoPing and "on" or "off", tostring(ns.db.autoPingResult or "not tried yet"),
         s.mark and "on" or "off")
     ns.Print("Group: %d in group, %s. /stray help for commands.", #ns.Members(),
         W.combatSince and ("in combat for %.0f s, last damage %.1f s ago"):format(GetTime() - W.combatSince, GetTime() - W.lastActivity)

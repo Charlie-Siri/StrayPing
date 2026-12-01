@@ -9,6 +9,7 @@ local DB_DEFAULTS = {
     version = 1,
     settings = {
         idle = 5,             -- seconds of your combat with no group damage dealt or taken before the alert
+        lowHP = 30,           -- only alert for a stray mob at or under this % health (100 = any health)
         party = true,         -- also say it in party/raid chat
         partyCooldown = 20,   -- seconds between two party messages
         autoPing = true,      -- try one automatic ping when the alert fires (the client may block it)
@@ -126,9 +127,9 @@ ns.On("ADDON_LOADED", function(_, name)
     ApplyDefaults(StrayPingDB, DB_DEFAULTS)
     ns.db = StrayPingDB
     local s = ns.db.settings
-    log.info("Loaded %s %s: idle %ds, party %s, autoPing %s (last result %s), mark %s, client %s",
+    log.info("Loaded %s %s: idle %ds, low HP %d%%, party %s, autoPing %s (last result %s), mark %s, client %s",
         addonName, tostring(C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addonName, "Version") or "?"),
-        s.idle, tostring(s.party), tostring(s.autoPing), tostring(ns.db.autoPingResult), tostring(s.mark),
+        s.idle, s.lowHP, tostring(s.party), tostring(s.autoPing), tostring(ns.db.autoPingResult), tostring(s.mark),
         tostring((select(1, GetBuildInfo()))))
     if ns.Fire then ns.Fire("LOADED") end
 end)
@@ -158,6 +159,7 @@ SlashCmdList.STRAYPING = function(msg)
             for _, line in ipairs({
                 "/stray - status",
                 ("/stray idle <seconds> - combat with no damage before the alert (now %d s)"):format(s.idle),
+                ("/stray hp <5-100> - only alert when the stray mob is at or under this %% health (now %d%%, 100 = any)"):format(s.lowHP),
                 ("/stray party on|off - also say it in party chat (now %s)"):format(OnOff(s.party)),
                 ("/stray autoping on|off|retry - one automatic ping per alert (now %s, last result: %s)"):format(
                     OnOff(s.autoPing), tostring(ns.db.autoPingResult or "not tried yet")),
@@ -171,6 +173,13 @@ SlashCmdList.STRAYPING = function(msg)
             local n = tonumber(rest)
             if n and n >= 2 and n <= 60 then s.idle = n; ns.Print("Alert after %d s of combat with no damage.", n)
             else ns.Print("Use /stray idle <2-60> (now %d s).", s.idle) end
+        elseif cmd == "hp" then
+            local n = tonumber((rest:gsub("%%", "")))
+            if n and n >= 5 and n <= 100 then
+                s.lowHP = math.floor(n)
+                if s.lowHP >= 100 then ns.Print("Alerts for a stray mob at any health.")
+                else ns.Print("Alerts only when the stray mob is at or under %d%% health.", s.lowHP) end
+            else ns.Print("Use /stray hp <5-100> (now %d%%; 100 = any health).", s.lowHP) end
         elseif cmd == "party" then
             s.party = rest == "on" or (rest == "" and not s.party)
             ns.Print("Party chat messages: %s.", OnOff(s.party))

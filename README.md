@@ -1,6 +1,6 @@
 # Stray Ping
 
-When you are in combat but nobody in your group has dealt or taken damage for 5 seconds, a mob is usually stuck somewhere: a caster out of line of sight, a runner, something that aggroed from far away. Stray Ping finds it, tells you and the party, tries one automatic ping, and lights up a button that pings it for the group.
+When you are in combat but nobody in your group has dealt or taken damage for 5 seconds, a mob is usually stuck somewhere: a caster out of line of sight, a runner, something that aggroed from far away. If that mob is low on health (30% or less by default), Stray Ping tells you and the party, tries one automatic ping, and lights up a button that pings it for the group. A healthy mob standing back doesn't trigger an alert: it will usually come to you.
 
 ## Use
 
@@ -12,6 +12,7 @@ When you are in combat but nobody in your group has dealt or taken damage for 5 
 | --- | --- |
 | `/stray` | Status: settings, and whether you are in combat right now |
 | `/stray idle <2-60>` | Seconds of combat with no damage before the alert (default 5) |
+| `/stray hp <5-100>` | Only alert when the stray mob is at or under this % health (default 30; 100 = any health, the old behavior) |
 | `/stray party on\|off` | Party/raid chat message (default on, at most one every 20 s) |
 | `/stray autoping on\|off\|retry` | Try one automatic ping per alert (see below) |
 | `/stray mark on\|off` | Also put a skull on the mob when you can mark (leader, assist, or solo). Default off |
@@ -28,16 +29,17 @@ When you are in combat but nobody in your group has dealt or taken damage for 5 
 
 ## How the stray mob is picked
 
-Among hostile nameplates that are in combat: on a group member's threat list (+100), in combat (+20), each group member targeting it (-60), seconds since it last took or dealt damage (+2 per second, up to 30). The highest score wins.
+Among hostile nameplates that are in combat: on a group member's threat list (+100), in combat (+20), each group member targeting it (-60), seconds since it last took or dealt damage (+2 per second, up to 30). The highest-scoring one at or under the `/stray hp` limit wins. If none is low enough (or its health is hidden, or it has no nameplate), there is no alert; the log says why ("Stalled 5 s, no alert: ..."). While the group stays stalled this is checked again every second, so a mob that comes into nameplate range still gets caught.
 
 ## Status
 
-v0.1.0, 2026-11-20. Passes the sandbox use case `StrayPing/stray-mob` (a quilboar dies, a hunter stands back, the alert fires after 5 s, the automatic ping is blocked, the button pings the hunter). **Not tested in game yet.** These things only the live client can answer, so check them first:
+v0.2.0, 2026-12-01: alerts only for a low-health stray mob. Passes the sandbox use case `StrayPing/stray-mob` (a quilboar dies, a hunter at full health stands back and there's no alert, a Fireball takes it to 15% and it runs, the alert fires after 5 s, the automatic ping is blocked, the button pings the hunter). **Not tested in game yet.** These things only the live client can answer, so check them first:
 
 1. `/stray probe` in a group fight: does the combat log reach addons, and are health values readable in combat?
 2. Does the automatic ping work (`autoPingResult` after the first alert)?
 3. Does the button ping the stray mob, or your target? (the "Ping button clicked" log line)
 4. Does `UnitThreatSituation` work on nameplate units in combat?
+5. Are enemy health values readable in combat? If not, every stall logs "their health is hidden" and nothing alerts: use `/stray hp 100`.
 
 ## Files
 

@@ -11,6 +11,8 @@ local W = {
     alerted = false,        -- an alert fired and no damage happened since
     alertAt = 0,
     alerts = 0,             -- alerts in this fight
+    lastCheck = 0,          -- GetTime() of the last stall check (once a second while stalled)
+    stallLogged = false,    -- the current stall was logged
     signals = { combatlog = 0, health = 0, plates = 0, unitcombat = 0, secret = 0 },
     combatLogAvailable = false,
     lastHit = {},           -- [enemy GUID] = GetTime() it last took or dealt damage
@@ -28,6 +30,7 @@ local function Activity(kind, detail, enemyGUID)
     W.lastActivity = now
     W.lastKind = kind
     if enemyGUID then W.lastHit[enemyGUID] = now end
+    W.stallLogged = false
     if W.alerted then
         W.alerted = false
         log.info("Damage again after the alert (%s: %s): watching for the next stall", kind, tostring(detail))
@@ -145,13 +148,20 @@ local function Tick()
         ns.Fire("COMBAT_START", "player")
     end
     local idle = now - W.lastActivity
-    if not W.alerted and idle >= ns.db.settings.idle then
-        W.alerted = true
-        W.alertAt = now
-        W.alerts = W.alerts + 1
-        log.info("Stall: %.1f s in combat without group damage (last activity: %s, in combat %.1f s)", idle,
-            tostring(W.lastKind), now - W.combatSince)
-        ns.Fire("STALL", idle)
+    -- Stalled: ask Alert once a second whether a stray mob is low enough on health to be worth an alert.
+    -- It may not be yet (or may come into nameplate range later), so keep asking until it alerts or damage resumes.
+    if not W.alerted and idle >= ns.db.settings.idle and now - W.lastCheck >= 1 then
+        W.lastCheck = now
+        if not W.stallLogged then
+            W.stallLogged = true
+            log.info("Stall: %.1f s in combat without group damage (last activity: %s, in combat %.1f s)", idle,
+                tostring(W.lastKind), now - W.combatSince)
+        end
+        if ns.Alert.Stall(idle) then
+            W.alerted = true
+            W.alertAt = now
+            W.alerts = W.alerts + 1
+        end
     end
 end
 
