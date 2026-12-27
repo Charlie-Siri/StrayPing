@@ -1,5 +1,6 @@
 -- Core: namespace, saved variables, event dispatch, shared helpers, slash commands.
 local addonName, ns = ...
+local L = ns.L
 
 ns.name = addonName
 ns.title = "Stray Ping"
@@ -143,7 +144,8 @@ end
 ---------------------------------------------------------------------------
 -- Slash commands
 ---------------------------------------------------------------------------
-local function OnOff(v) return v and "on" or "off" end
+local function OnOff(v) return v and L["on"] or L["off"] end
+function ns.PingResult() return L[ns.db.autoPingResult or L["not tried yet"]] end
 
 SLASH_STRAYPING1, SLASH_STRAYPING2 = "/stray", "/strayping"
 SlashCmdList.STRAYPING = function(msg)
@@ -157,43 +159,43 @@ SlashCmdList.STRAYPING = function(msg)
         elseif cmd == "help" then
             ns.Print("Commands:")
             for _, line in ipairs({
-                "/stray - status",
-                ("/stray idle <seconds> - combat with no damage before the alert (now %d s)"):format(s.idle),
-                ("/stray hp <5-100> - only alert when the stray mob is at or under this %% health (now %d%%, 100 = any)"):format(s.lowHP),
-                ("/stray party on|off - also say it in party chat (now %s)"):format(OnOff(s.party)),
-                ("/stray autoping on|off|retry - one automatic ping per alert (now %s, last result: %s)"):format(
-                    OnOff(s.autoPing), tostring(ns.db.autoPingResult or "not tried yet")),
-                ("/stray mark on|off - skull the stray mob when you can mark (now %s)"):format(OnOff(s.mark)),
-                "/stray test [party] - a practice alert",
-                "/stray probe - which combat APIs this client gives addons",
-                "/stray reset - put the ping button back (move it with Shift+drag out of combat)",
+                L["/stray - status"],
+                (L["/stray idle <seconds> - combat with no damage before the alert (now %d s)"]):format(s.idle),
+                (L["/stray hp <5-100> - only alert when the stray mob is at or under this %% health (now %d%%, 100 = any)"]):format(s.lowHP),
+                (L["/stray party on|off - also say it in party chat (now %s)"]):format(OnOff(s.party)),
+                (L["/stray autoping on|off|retry - one automatic ping per alert (now %s, last result: %s)"]):format(
+                    OnOff(s.autoPing), ns.PingResult()),
+                (L["/stray mark on|off - skull the stray mob when you can mark (now %s)"]):format(OnOff(s.mark)),
+                L["/stray test [party] - a practice alert"],
+                L["/stray probe - which combat APIs this client gives addons"],
+                L["/stray reset - put the ping button back (move it with Shift+drag out of combat)"],
                 "/stray log [n] | level <debug|info|warn|error> | echo | clear",
             }) do print("  " .. line) end
         elseif cmd == "idle" then
             local n = tonumber(rest)
-            if n and n >= 2 and n <= 60 then s.idle = n; ns.Print("Alert after %d s of combat with no damage.", n)
-            else ns.Print("Use /stray idle <2-60> (now %d s).", s.idle) end
+            if n and n >= 2 and n <= 60 then s.idle = n; ns.Print(L["Alert after %d s of combat with no damage."], n)
+            else ns.Print(L["Use /stray idle <2-60> (now %d s)."], s.idle) end
         elseif cmd == "hp" then
             local n = tonumber((rest:gsub("%%", "")))
             if n and n >= 5 and n <= 100 then
                 s.lowHP = math.floor(n)
-                if s.lowHP >= 100 then ns.Print("Alerts for a stray mob at any health.")
-                else ns.Print("Alerts only when the stray mob is at or under %d%% health.", s.lowHP) end
-            else ns.Print("Use /stray hp <5-100> (now %d%%; 100 = any health).", s.lowHP) end
+                if s.lowHP >= 100 then ns.Print(L["Alerts for a stray mob at any health."])
+                else ns.Print(L["Alerts only when the stray mob is at or under %d%% health."], s.lowHP) end
+            else ns.Print(L["Use /stray hp <5-100> (now %d%%; 100 = any health)."], s.lowHP) end
         elseif cmd == "party" then
             s.party = rest == "on" or (rest == "" and not s.party)
-            ns.Print("Party chat messages: %s.", OnOff(s.party))
+            ns.Print(L["Party chat messages: %s."], OnOff(s.party))
         elseif cmd == "autoping" then
             if rest == "retry" then
                 ns.db.autoPingResult = nil; s.autoPing = true
-                ns.Print("The next alert will try the automatic ping again.")
+                ns.Print(L["The next alert will try the automatic ping again."])
             else
                 s.autoPing = rest == "on" or (rest == "" and not s.autoPing)
-                ns.Print("Automatic ping: %s (last result: %s).", OnOff(s.autoPing), tostring(ns.db.autoPingResult or "not tried yet"))
+                ns.Print(L["Automatic ping: %s (last result: %s)."], OnOff(s.autoPing), ns.PingResult())
             end
         elseif cmd == "mark" then
             s.mark = rest == "on" or (rest == "" and not s.mark)
-            ns.Print("Skull on the stray mob: %s (only when you are leader or assist, or solo).", OnOff(s.mark))
+            ns.Print(L["Skull on the stray mob: %s (only when you are leader or assist, or solo)."], OnOff(s.mark))
         elseif cmd == "test" then
             ns.Fire("TEST", rest == "party")
         elseif cmd == "probe" then
@@ -203,7 +205,7 @@ SlashCmdList.STRAYPING = function(msg)
         elseif cmd == "log" then
             ns.LogCommand(rest)
         else
-            ns.Print("Unknown command. /stray help")
+            ns.Print(L["Unknown command. /stray help"])
         end
     end)
 end

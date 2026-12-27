@@ -50,3 +50,13 @@ v0.2.0, 2026-12-01: alerts only for a low-health stray mob. Passes the sandbox u
 | `Watch.lua` | Group combat state, damage signals, the stall timer |
 | `Alert.lua` | Picking the mob, alert, party message, automatic ping, the secure ping button, probe |
 | `Bindings.xml` | The key binding for the button |
+
+## Languages
+
+English, Spanish (Spain and Latin America) and Brazilian Portuguese, picked from the game's own language. Terms follow Blizzard's official translations. Slash commands stay the same in every language, and log lines are in English.
+
+To add or fix one, edit the files in `Locales/`: each line is the English text and its translation, and anything missing shows in English.
+
+## License
+
+MIT No Attribution (see [LICENSE](LICENSE)): use it, change it, share it, sell it. No credit needed.

@@ -10,6 +10,7 @@
 --   * Enemies are only known through their nameplates: a mob too far for a nameplate can be reported, not pinged.
 local addonName, ns = ...
 local log = ns.Logger("Alert")
+local L = ns.L
 
 local A = { suspect = nil, lastParty = -math.huge, autoPending = nil }
 ns.Alert = A
@@ -84,7 +85,7 @@ function A.FindLowSuspect()
 end
 
 local function HpText(suspect)
-    return suspect and suspect.hp and (" (%.0f%% health)"):format(suspect.hp) or ""
+    return suspect and suspect.hp and (L[" (%.0f%% health)"]):format(suspect.hp) or ""
 end
 
 ---------------------------------------------------------------------------
@@ -129,7 +130,7 @@ local function CreateButton()
     b.glow:Hide()
     b.label = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     b.label:SetPoint("TOP", b, "BOTTOM", 0, -3)
-    b.label:SetText("Ping")
+    b.label:SetText(L["Ping"])
 
     -- At click time, in the secure environment: ping the mob this file chose, if it can be read here.
     SecureHandlerSetFrameRef(b, "data", data)
@@ -165,11 +166,11 @@ local function CreateButton()
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine("Stray Ping")
         if A.suspect then
-            GameTooltip:AddLine(("Click: ping %s for the group"):format(A.suspect.name or "the stray mob"), 1, 1, 1)
+            GameTooltip:AddLine((L["Click: ping %s for the group"]):format(A.suspect.name or L["the stray mob"]), 1, 1, 1)
         else
-            GameTooltip:AddLine("Click: ping your target. When you are stuck in combat, it pings the stray mob.", 1, 1, 1, true)
+            GameTooltip:AddLine(L["Click: ping your target. When you are stuck in combat, it pings the stray mob."], 1, 1, 1, true)
         end
-        GameTooltip:AddLine("Shift+drag to move. Bind a key in Key Bindings > AddOns.", 0.6, 0.6, 0.6, true)
+        GameTooltip:AddLine(L["Shift+drag to move. Bind a key in Key Bindings > AddOns."], 0.6, 0.6, 0.6, true)
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -180,7 +181,7 @@ local function SetHot(on, name)
     if not button then return end
     button:SetAlpha(on and 1 or ns.db.settings.idleAlpha)
     if on then button.glow:Show() else button.glow:Hide() end
-    button.label:SetText(on and (name or "Stray mob") or "Ping")
+    button.label:SetText(on and (name or L["Stray mob"]) or L["Ping"])
 end
 
 ---------------------------------------------------------------------------
@@ -267,7 +268,7 @@ local function OnBlocked(event, addon, func)
     if A.autoPending or tostring(func):find("Ping") then
         A.autoPending = nil
         ns.db.autoPingResult = "blocked"
-        ns.Print("The game doesn't let addons ping by themselves, so only the button pings from now on (/stray autoping retry to test again).")
+        ns.Print(L["The game doesn't let addons ping by themselves, so only the button pings from now on (/stray autoping retry to test again)."])
     end
 end
 
@@ -281,20 +282,20 @@ local function Raise(idle, test, partyTest, suspect)
     data:SetAttribute("token", suspect and suspect.unit or nil)
     local name = suspect and suspect.name or nil
     local seconds = math.floor(idle + 0.5)
-    local who = name and ("%s%s isn't being fought"):format(name, HpText(suspect)) or "the mob is out of nameplate range"
+    local who = name and (L["%s%s isn't being fought"]):format(name, HpText(suspect)) or L["the mob is out of nameplate range"]
     log.info("Alert%s: %d s without damage; suspect %s%s (%s, engaged with %s, targeted by %s, untouched %.0f s)",
         test and " (test)" or "", seconds, tostring(name), HpText(suspect), tostring(suspect and suspect.unit),
         suspect and table.concat(suspect.engaged, ",") or "-", suspect and table.concat(suspect.targetedBy, ",") or "-",
         suspect and suspect.idle or 0)
     if s.sound and PlaySound then pcall(PlaySound, SOUNDKIT and SOUNDKIT.RAID_WARNING or 8959, "Master") end
-    BigText(name and ("Stray mob: %s%s"):format(name, suspect.hp and (" (%.0f%%)"):format(suspect.hp) or "") or "Stuck in combat")
+    BigText(name and (L["Stray mob: %s%s"]):format(name, suspect.hp and (" (%.0f%%)"):format(suspect.hp) or "") or L["Stuck in combat"])
     local blind = ns.Watch.Blind and ns.Watch.Blind()
-    ns.Print("|cffff7040Stuck in combat|r for %d s with no damage: %s.%s%s", seconds, who,
-        name and " Click the Ping button to show the group where it is." or "",
-        blind and " (This client hides damage from addons, so this may be a false alarm: /stray probe.)" or "")
+    ns.Print(L["|cffff7040Stuck in combat|r for %d s with no damage: %s.%s%s"], seconds, who,
+        name and L[" Click the Ping button to show the group where it is."] or "",
+        blind and L[" (This client hides damage from addons, so this may be a false alarm: /stray probe.)"] or "")
     if (s.party and not test) or partyTest then
-        PartyMessage(("[Stray Ping] Stuck in combat for %ds: %s"):format(seconds,
-            name and (name .. " has nobody on it" .. HpText(suspect)) or "a mob nobody can see"), partyTest)
+        PartyMessage((L["[Stray Ping] Stuck in combat for %ds: %s"]):format(seconds,
+            name and (L["%s has nobody on it%s"]):format(name, HpText(suspect)) or L["a mob nobody can see"]), partyTest)
     end
     if s.mark and suspect and CanMark() and not ns.Read(GetRaidTargetIndex, suspect.unit) then
         local ok = pcall(SetRaidTarget, suspect.unit, 8)
@@ -336,21 +337,21 @@ ns.Listen("COMBAT_END", function()
 end)
 ns.Listen("TEST", function(party) Raise(ns.db.settings.idle, true, party) end)
 ns.Listen("RESET_POSITION", function()
-    if ns.InLockdown() then ns.Print("Not in combat.") return end
+    if ns.InLockdown() then ns.Print(L["Not in combat."]) return end
     ns.db.settings.point = { "CENTER", "CENTER", 0, -180 }
     button:ClearAllPoints()
     button:SetPoint("CENTER", UIParent, "CENTER", 0, -180)
-    ns.Print("Button back in place. Shift+drag to move it.")
+    ns.Print(L["Button back in place. Shift+drag to move it."])
 end)
 
 ns.Listen("STATUS", function()
     local W, s = ns.Watch, ns.db.settings
-    ns.Print("alert after %d s of your combat with no group damage, for a stray mob at or under %d%% health; party chat %s; automatic ping %s (%s); skull %s.",
-        s.idle, s.lowHP, s.party and "on" or "off", s.autoPing and "on" or "off", tostring(ns.db.autoPingResult or "not tried yet"),
-        s.mark and "on" or "off")
-    ns.Print("Group: %d in group, %s. /stray help for commands.", #ns.Members(),
-        W.combatSince and ("in combat for %.0f s, last damage %.1f s ago"):format(GetTime() - W.combatSince, GetTime() - W.lastActivity)
-        or "not in combat")
+    ns.Print(L["alert after %d s of your combat with no group damage, for a stray mob at or under %d%% health; party chat %s; automatic ping %s (%s); skull %s."],
+        s.idle, s.lowHP, s.party and L["on"] or L["off"], s.autoPing and L["on"] or L["off"], ns.PingResult(),
+        s.mark and L["on"] or L["off"])
+    ns.Print(L["Group: %d in group, %s. /stray help for commands."], #ns.Members(),
+        W.combatSince and (L["in combat for %.0f s, last damage %.1f s ago"]):format(GetTime() - W.combatSince, GetTime() - W.lastActivity)
+        or L["not in combat"])
 end)
 
 ns.Listen("PROBE", function()
@@ -366,10 +367,10 @@ ns.Listen("PROBE", function()
             W.signals.combatlog, W.signals.health, W.signals.plates, W.signals.unitcombat, W.signals.secret),
         ("Secret values API: %s. Nameplates API: %s (%d plates now). Threat API: %s. Secure snippets: %s."):format(
             has(issecretvalue), has(C_NamePlate and C_NamePlate.GetNamePlates), #Plates(), has(UnitThreatSituation), has(SecureHandlerWrapScript)),
-        ("C_Ping: %s. Automatic ping result: %s."):format(#pings > 0 and table.concat(pings, ", ") or "missing", tostring(ns.db.autoPingResult or "not tried yet")),
+        ("C_Ping: %s. Automatic ping result: %s."):format(#pings > 0 and table.concat(pings, ", ") or "missing", tostring(ns.db.autoPingResult or L["not tried yet"])),
     }
     for _, l in ipairs(lines) do ns.Print(l) end
-    if W.Blind() then ns.Print("|cffff8040This client hides all damage from addons here: alerts would be false alarms.|r") end
+    if W.Blind() then ns.Print(L["|cffff8040This client hides all damage from addons here: alerts would be false alarms.|r"]) end
 end)
 
 ns.Listen("LOADED", function()
@@ -379,4 +380,4 @@ ns.Listen("LOADED", function()
 end)
 
 BINDING_HEADER_STRAYPING = "Stray Ping"
-_G["BINDING_NAME_CLICK StrayPingButton:LeftButton"] = "Ping the stray mob"
+_G["BINDING_NAME_CLICK StrayPingButton:LeftButton"] = L["Ping the stray mob"]
